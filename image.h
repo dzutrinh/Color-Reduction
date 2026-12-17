@@ -8,31 +8,18 @@ extern "C" {
 //#define DEBUG
 
 /*------------------------ CROSS-PLATFORM PRIMITIVES -------------------------*/
+/* C99 exact-width types: correct on clang/gcc, MinGW and DJGPP alike.
+   (BMP headers are read field by field, so uint16 must really be 16 bits.) */
+#include <stdint.h>
 #ifndef __cplusplus
-    typedef int bool;
-    #define false (0)
-    #define true (1)
+    #include <stdbool.h>    /* bool is a keyword from C23 on */
 #endif
 
-#ifndef uint8
-    typedef unsigned char uint8;
-#endif
-
-#ifndef uint16
-    #ifdef MSDOS
-        typedef unsigned int uint16;
-    #else
-        typedef unsigned short uint16;
-    #endif
-#endif
-
-#ifndef uint32
-    #ifdef MSDOS
-        typedef unsigned long uint32;
-    #else
-        typedef unsigned int uint32;
-    #endif
-#endif
+typedef uint8_t  uint8;
+typedef uint16_t uint16;
+typedef uint32_t uint32;
+typedef int32_t  int32;
+typedef uint64_t uint64;
 
 typedef enum {  IMR_OK = 0,
                 IMR_FILE_NOT_FOUND,
@@ -123,6 +110,7 @@ bool    bitmap_has_pal(const bitmap * bmp);
 #define BMP_HEADER_SIZE			(14)
 #define	BMP_INFO_HEADER_V3_SIZE	(40)
 #define	BMP_INFO_HEADER_V4_SIZE	(108)
+#define	BMP_MAX_DIM				(65535)	/* largest width or height accepted */
 
 typedef struct _BMP_HEADER
 {

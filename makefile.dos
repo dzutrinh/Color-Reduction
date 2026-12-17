@@ -1,10 +1,19 @@
 CC=gcc
 CFLAGS=-Wall -O3 -std=c99
+LIB=image.c bitmap.c dithering.c kdtree.c term.c
 
-all: unipal.exe
+all: unipal.exe octree.exe colormatch.exe
 
-unipal.exe: unipal.c image.c bitmap.c
-	$(CC) $(CFLAGS) unipal.c image.c bitmap.c -o $@
+unipal.exe: unipal.c $(LIB)
+	$(CC) $(CFLAGS) unipal.c $(LIB) -o $@
+
+octree.exe: octree.c $(LIB)
+	$(CC) $(CFLAGS) octree.c $(LIB) -o $@
+
+colormatch.exe: colormatch.c $(LIB)
+	$(CC) $(CFLAGS) colormatch.c $(LIB) -o $@
 
 clean:
 	del unipal.exe
+	del octree.exe
+	del colormatch.exe

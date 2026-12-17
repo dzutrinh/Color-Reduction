@@ -14,6 +14,7 @@ typedef	struct bmp_context {
 	rgba_t			palette[256];
 	uint32			colors;
 	uint32			rowsize;
+	bool			topdown;		/* negative height: rows stored top first */
 	uint8			* scanline;
 	FILE			* fp;
 } BMP_CONTEXT;

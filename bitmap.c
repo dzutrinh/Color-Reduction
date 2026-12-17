@@ -24,6 +24,7 @@ BMP_CONTEXT * bmp_open(const char * filename) {
 	memset(&ctx->hdr, 0, BMP_HEADER_SIZE);
 	memset(&ctx->info, 0, BMP_INFO_HEADER_V3_SIZE);
 	ctx->rowsize = 0;
+	ctx->topdown = false;
 	ctx->fields = BMPBF_UNKNOWN;
 	ctx->scanline = NULL;
 
@@ -51,6 +52,20 @@ BMP_CONTEXT * bmp_open(const char * filename) {
 		return NULL;
 	}
 
+	/* a negative height marks a top-down bitmap */
+	if ((int32) ctx->info.height < 0) {
+		ctx->topdown = true;
+		ctx->info.height = (uint32) (-(int64_t) (int32) ctx->info.height);
+	}
+
+	/* reject sizes that are empty or would overflow the buffer maths */
+	if (ctx->info.width == 0 || ctx->info.height == 0 ||
+		ctx->info.width > BMP_MAX_DIM || ctx->info.height > BMP_MAX_DIM ||
+		(uint64) ctx->info.width * ctx->info.height * 4 > 0x7FFFFFFFu) {
+		bmp_close(&ctx);
+		return NULL;
+	}
+
 	/* detect total colors for the CLUT */
 	switch (ctx->info.bitcount) {
 	case 1:		/* monochrome bitmap */
@@ -75,7 +90,13 @@ BMP_CONTEXT * bmp_open(const char * filename) {
 
 	/* load up the palette if presents */
 	if (ctx->colors) {
-		if (fread(ctx->palette, sizeof(rgba_t) * ctx->colors, 1, ctx->fp) != 1) {
+		/* clrUsed may declare a shorter palette than 2^bitcount */
+		if (ctx->info.clrused > 0 && ctx->info.clrused < ctx->colors)
+			ctx->colors = ctx->info.clrused;
+		/* the palette follows the info header, whatever its version */
+		memset(ctx->palette, 0, sizeof(ctx->palette));
+		if (fseek(ctx->fp, BMP_HEADER_SIZE + ctx->info.size, SEEK_SET) != 0 ||
+			fread(ctx->palette, sizeof(rgba_t) * ctx->colors, 1, ctx->fp) != 1) {
 			bmp_close(&ctx);
 			return NULL;
 		}
@@ -116,6 +137,7 @@ BMP_CONTEXT * bmp_create(const char * filename) {
 	memset(&ctx->hdr, 0, BMP_HEADER_SIZE);
 	memset(&ctx->info, 0, BMP_INFO_HEADER_V3_SIZE);
 	ctx->rowsize = 0;
+	ctx->topdown = false;
 	ctx->scanline = NULL;
 
 	return ctx;
@@ -129,12 +151,12 @@ BMP_CONTEXT * bmp_create(const char * filename) {
  *		none
  */
 void bmp_close(BMP_CONTEXT ** ctx) {
-	if(!ctx)
+	if(!ctx || !(*ctx))
 		return;
 
 	fclose((*ctx)->fp);
 
-	if(!(*ctx)->scanline) {
+	if((*ctx)->scanline) {
 		free((*ctx)->scanline);
 		(*ctx)->scanline = NULL;
 	}
@@ -197,17 +219,19 @@ bitmap bmp_load(const char * filename) {
 	/* fetch the color lookup table from the context */
 	if (ctx->colors && bitmap_has_pal(&bmp)) {
 		for (int i = 0; i < ctx->colors; i++) {
-			/* only take R, G, B and discard the A component */
-			bmp->pal[i].r = ctx->palette[i].r;
+			/* file entries are BGRA (rgba_t .r holds B): convert to RGB,
+			   matching what bmp_setup_header() expects on save */
+			bmp->pal[i].r = ctx->palette[i].b;
 			bmp->pal[i].g = ctx->palette[i].g;
-			bmp->pal[i].b = ctx->palette[i].b;
+			bmp->pal[i].b = ctx->palette[i].r;
 		}
 	}
 
 	linew = bitmap_row_size(&bmp);
 	/* read up each scanline and store it in the top-down order */
-	for (int i = 0; i < ctx->info.height; i++) {
-		uint32	index = (bmp->height-i-1)*linew;
+	for (uint32 i = 0; i < ctx->info.height; i++) {
+		uint32	row = ctx->topdown ? i : bmp->height-i-1;
+		uint32	index = row*linew;
 		if (!bmp_get_row(&ctx, bmp->data+index, linew)) {
 			bmp_close(&ctx);
 			bitmap_destroy(&bmp);
@@ -239,8 +263,8 @@ bool bmp_save(const char * filename, const bitmap * bmp) {
 	if (!(ctx = bmp_create(filename)))
 		return false;
 
-	bmp_setup_header(&ctx, bmp);			/* header preparation */
-	if (!bmp_put_header_block(&ctx)) {		/* write the header block */
+	if (!bmp_setup_header(&ctx, bmp) ||		/* header preparation */
+		!bmp_put_header_block(&ctx)) {		/* write the header block */
 		bmp_close(&ctx);
 		return false;
 	}
@@ -424,7 +448,7 @@ bool bmp_get_info_block(BMP_CONTEXT ** ctx) {
 
 		/* detect the bitfield formats for both 16 and 32-bit images */
 		switch ((*ctx)->info.maskr) {
-		case 0x7800    : (*ctx)->fields = BMPBF_R5G6B5;   break;
+		case 0xf800    : (*ctx)->fields = BMPBF_R5G6B5;   break;
 		case 0x7c00    : (*ctx)->fields = BMPBF_A1R5G5B5; break;
 		case 0x0f00    : (*ctx)->fields = BMPBF_A4R4G4B4; break;
 		case 0xff000000: (*ctx)->fields = BMPBF_A8R8G8B8; break;
@@ -478,7 +502,8 @@ bool bmp_setup_header(BMP_CONTEXT ** ctx, const bitmap * bmp) {
 	(*ctx)->info.imagesize	= (*bmp)->height * bitmap_row_size(bmp);
 	(*ctx)->info.xppm		= 2835;
 	(*ctx)->info.yppm		= 2835;
-	(*ctx)->info.clrused	= (1 << (*ctx)->info.bitcount);
+	(*ctx)->info.clrused	= ((*ctx)->info.bitcount <= 8) ?
+							  (1 << (*ctx)->info.bitcount) : 0;
 	(*ctx)->info.clrimp		= 0;
 
 	(*ctx)->hdr.signature	= BMP_TYPE;

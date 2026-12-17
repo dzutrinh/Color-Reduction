@@ -18,9 +18,9 @@ else
 endif
 CC=gcc
 CFLAGS+=-Wall -O2 -std=c99
-SRC=unipal.c image.c bitmap.c dithering.c kdtree.c
-OCTREE_SRC=octree.c image.c bitmap.c dithering.c kdtree.c
-COLORMATCH_SRC=colormatch.c image.c bitmap.c dithering.c kdtree.c
+SRC=unipal.c image.c bitmap.c dithering.c kdtree.c term.c
+OCTREE_SRC=octree.c image.c bitmap.c dithering.c kdtree.c term.c
+COLORMATCH_SRC=colormatch.c image.c bitmap.c dithering.c kdtree.c term.c
 
 all: $(UNIPAL) $(OCTREE) $(COLORMATCH)
 

@@ -11,13 +11,20 @@ bitmap bitmap_create(uint32 width, uint32 height, bitmap_format_t format, bool h
 
     if (!bmp) return NULL;  /* not enough memory ? */
 
+    /* refuse sizes whose byte count would overflow 32 bits */
+    if (width == 0 || height == 0 ||
+        (uint64) width * height * 4 > 0x7FFFFFFFu) {
+        free(bmp);
+        return NULL;
+    }
+
     bmp->format = format;   /* update the bitmap format */
     bmp->width = width;     /* update the bitmap's width in pixels */
     bmp->height = height;   /* update the bitmap's height in pixels */
 
     /* allocates the color palette if requested */
     if (hasPal) {
-        bmp->pal = (rgb_t *) malloc(768);
+        bmp->pal = (rgb_t *) calloc(256, sizeof(rgb_t));  /* unused entries stay black */
         if (!bmp->pal) {    /* not enough memory? */
             free(bmp);      /* releases the bitmap handle */
             return NULL;    /* and returns nothing */
